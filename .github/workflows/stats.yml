@@ -1,0 +1,23 @@
+name: Update stats
+on:
+  schedule: [{cron: '17 20 * * *'}]   # 4:17am in Malaysia
+  workflow_dispatch:
+permissions: {contents: write}
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -e
+          mkdir "$RUNNER_TEMP/repos"
+          gh api --paginate "users/therealadamm/repos?type=owner&per_page=100" --jq '.[] | select(.fork|not) | select(.private|not) | select(.size>0) | .name' > "$RUNNER_TEMP/names"
+          while read -r r; do git clone -q "https://github.com/therealadamm/$r" "$RUNNER_TEMP/repos/$r"; done < "$RUNNER_TEMP/names"
+          pip install -q fonttools
+          python3 assets/stats.py "$RUNNER_TEMP/repos" assets/stats.json
+          python3 assets/draw.py
+          git add assets
+          git diff --cached --quiet && exit 0
+          git -c user.name='stats-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Update stats'
+          git push -q
